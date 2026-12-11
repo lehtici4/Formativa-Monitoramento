@@ -7,22 +7,31 @@ on:
     branches: [ "main", "master" ]
 
 jobs:
-  security-scan:
+  sast:
+    name: SAST (Semgrep)
     runs-on: ubuntu-latest
+    # a semgrep-action@v1 foi descontinuada, entao rodo a imagem oficial direto
+    container:
+      image: semgrep/semgrep
     steps:
-      - name: Checkout do Código
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      # --- ETAPA 1: SAST (Semgrep Oficial) ---
-      # Esta action oficial integrada já envia os resultados direto para a aba 
-      # "Security" do seu GitHub e para o painel do Semgrep se estiver vinculado.
-      - name: Executar Semgrep
-        uses: semgrep/semgrep-action@v1
-        with:
-          config: local:.semgrep/rules.yml
+      # --error faz o job falhar se alguma regra encontrar algo
+      - name: Semgrep com as regras do projeto
+        run: semgrep scan --config .semgrep/rules.yml --error --metrics=off
 
-      # --- ETAPA 2: SCA (FOSSA Oficial) ---
-      - name: Executar FOSSA Scan (SCA)
-        uses: fossa-contrib/fossa-action@v1
+  sca:
+    name: SCA (FOSSA)
+    runs-on: ubuntu-latest
+    needs: sast
+    env:
+      FOSSA_API_KEY: ${{ secrets.FOSSA_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # so roda se o secret existir no repositorio (fork nao tem acesso a ele)
+      - name: FOSSA
+        if: env.FOSSA_API_KEY != ''
+        uses: fossas/fossa-action@main
         with:
-          fossa-api-key: ${{ secrets.FOSSA_API_KEY }}
+          api-key: ${{ secrets.FOSSA_API_KEY }}
